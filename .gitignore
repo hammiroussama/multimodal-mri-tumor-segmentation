@@ -1,0 +1,30 @@
+# Data and medical images
+data/
+*.nii
+*.nii.gz
+
+# Models and experiment artifacts
+checkpoints/
+runs/
+artifacts/
+*.pt
+*.pth
+*.ckpt
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.venv/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets and local configuration
+.env
+*.local.yaml
+

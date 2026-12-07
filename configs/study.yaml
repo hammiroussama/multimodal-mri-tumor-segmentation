@@ -1,0 +1,45 @@
+project:
+  name: multimodal-segmentation-study
+  seed: 42
+
+data:
+  release: brats-adult-glioma
+  modalities: [t1, t1ce, t2, flair]
+  target: whole_tumor
+  whole_tumor_labels: [1, 2, 3, 4]
+  plane: axial
+  normalization: nonzero_zscore_per_patient_per_modality
+  split:
+    train: 0.70
+    validation: 0.15
+    test: 0.15
+
+model:
+  architecture: 2d_unet
+  spatial_dims: 2
+  output_channels: 1
+
+experiments:
+  - id: flair_only
+    input_modalities: [flair]
+  - id: multimodal_full
+    input_modalities: [t1, t1ce, t2, flair]
+  - id: multimodal_missing_t1
+    checkpoint_from: multimodal_full
+    zero_modalities: [t1]
+  - id: multimodal_missing_t1ce
+    checkpoint_from: multimodal_full
+    zero_modalities: [t1ce]
+  - id: multimodal_missing_t2
+    checkpoint_from: multimodal_full
+    zero_modalities: [t2]
+  - id: multimodal_missing_flair
+    checkpoint_from: multimodal_full
+    zero_modalities: [flair]
+
+evaluation:
+  unit: patient
+  metrics: [dice, iou]
+  threshold: 0.5
+  empty_target_policy: report_separately
+
