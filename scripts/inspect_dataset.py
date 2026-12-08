@@ -45,11 +45,21 @@ def main() -> None:
     label_counts: Counter[int] = Counter()
     shape_counts: Counter[str] = Counter()
 
-    for folder in sorted(path for path in args.data_root.iterdir() if path.is_dir()):
+    patient_folders = sorted(
+        folder
+        for folder in args.data_root.rglob("*")
+        if folder.is_dir()
+        and (list(folder.glob("*.nii")) or list(folder.glob("*.nii.gz")))
+    )
+    for folder in patient_folders:
         located = {name: find_file(folder, aliases) for name, aliases in ALIASES.items()}
         complete = all(located.values())
+        relative = folder.relative_to(args.data_root)
+        group = relative.parts[0] if len(relative.parts) > 1 else "ungrouped"
         record: dict[str, object] = {
             "patient_id": folder.name,
+            "relative_path": str(relative),
+            "group": group,
             "complete": complete,
             "files": {name: str(path) if path else None for name, path in located.items()},
         }

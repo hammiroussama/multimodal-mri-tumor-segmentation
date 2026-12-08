@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -22,23 +23,30 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     audit = json.loads(args.audit.read_text(encoding="utf-8"))
-    patients = sorted(item["patient_id"] for item in audit["patients"] if item["complete"])
-    if not patients:
+    complete_records = [item for item in audit["patients"] if item["complete"]]
+    if not complete_records:
         raise RuntimeError("The audit contains no complete patients.")
     if args.train_fraction <= 0 or args.validation_fraction <= 0:
         raise ValueError("Split fractions must be positive.")
     if args.train_fraction + args.validation_fraction >= 1:
         raise ValueError("Train and validation fractions must sum to less than one.")
 
-    random.Random(args.seed).shuffle(patients)
-    n_total = len(patients)
-    n_train = int(n_total * args.train_fraction)
-    n_validation = int(n_total * args.validation_fraction)
-    splits = {
-        "train": sorted(patients[:n_train]),
-        "validation": sorted(patients[n_train : n_train + n_validation]),
-        "test": sorted(patients[n_train + n_validation :]),
-    }
+    grouped: dict[str, list[str]] = defaultdict(list)
+    for item in complete_records:
+        grouped[str(item.get("group", "ungrouped"))].append(item["patient_id"])
+
+    splits: dict[str, list[str]] = {"train": [], "validation": [], "test": []}
+    for group, patients in sorted(grouped.items()):
+        patients = sorted(patients)
+        random.Random(f"{args.seed}:{group}").shuffle(patients)
+        n_group = len(patients)
+        n_train = int(n_group * args.train_fraction)
+        n_validation = int(n_group * args.validation_fraction)
+        splits["train"].extend(patients[:n_train])
+        splits["validation"].extend(patients[n_train : n_train + n_validation])
+        splits["test"].extend(patients[n_train + n_validation :])
+    splits = {name: sorted(values) for name, values in splits.items()}
+    n_total = len(complete_records)
 
     sets = {name: set(values) for name, values in splits.items()}
     assert not (sets["train"] & sets["validation"])
@@ -50,6 +58,7 @@ def main() -> None:
         "seed": args.seed,
         "source_audit": str(args.audit),
         "patient_count": n_total,
+        "groups": {name: len(values) for name, values in sorted(grouped.items())},
         "counts": {name: len(values) for name, values in splits.items()},
         "splits": splits,
     }
