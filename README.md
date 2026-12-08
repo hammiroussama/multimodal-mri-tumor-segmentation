@@ -2,7 +2,7 @@
 
 This project studies how MRI modality choice affects brain-tumor segmentation. The core comparison uses the same patient split and training procedure for a FLAIR-only 2D U-Net and a four-modality model using T1, post-contrast T1, T2, and FLAIR. I will also test how the multimodal model behaves when one input modality is unexpectedly missing.
 
-The first target is **whole tumor segmentation** on labeled BraTS adult glioma cases. This keeps the initial experiment focused while preserving the main research question: how much does multimodal input help, and which missing modality causes the largest degradation?
+The first target is **whole tumor segmentation** on labeled BraTS 2018 glioma cases already available on the server. This keeps the initial experiment focused while preserving the main research question: how much does multimodal input help, and which missing modality causes the largest degradation?
 
 ## Planned comparison
 
@@ -49,14 +49,14 @@ demo/          Visual comparison application
 tests/         Focused checks for data alignment, splits, labels, and inference
 ```
 
-The BraTS dataset is access-controlled and is never committed to this repository. This project is a research prototype and is not a clinically validated diagnostic system.
+The BraTS 2018 dataset is reused read-only from its existing server location and is never committed to this repository. Its segmentation labels are background `0`, necrotic/non-enhancing tumor `1`, edema `2`, and enhancing tumor `4`; whole tumor is defined as every nonzero label. This project is a research prototype and is not a clinically validated diagnostic system.
 
 ## Current status
 
 - [x] Research question and minimum experimental scope defined.
 - [x] Patient-level split policy defined.
 - [x] Dataset audit and split-generation utilities created.
-- [ ] Official data access completed.
+- [x] Existing BraTS 2018 data source identified on the server.
 - [ ] Dataset audit passed.
 - [ ] FLAIR baseline trained and evaluated.
 - [ ] Full multimodal model trained and evaluated.

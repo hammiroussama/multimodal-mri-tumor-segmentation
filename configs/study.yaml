@@ -3,10 +3,10 @@ project:
   seed: 42
 
 data:
-  release: brats-adult-glioma
+  release: brats-2018
   modalities: [t1, t1ce, t2, flair]
   target: whole_tumor
-  whole_tumor_labels: [1, 2, 3, 4]
+  whole_tumor_labels: [1, 2, 4]
   plane: axial
   normalization: nonzero_zscore_per_patient_per_modality
   split:
