@@ -78,6 +78,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--background-keep-fraction", type=float, default=0.25)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
+    parser.add_argument(
+        "--amp-dtype",
+        choices=("none", "float16", "bfloat16"),
+        default="bfloat16",
+    )
+    parser.add_argument("--gradient-clip", type=float, default=5.0)
     parser.add_argument("--smoke-test", action="store_true")
     return parser.parse_args()
 
@@ -138,6 +144,8 @@ def main() -> None:
     args = parse_args()
     if args.epochs <= 0 or args.batch_size <= 0:
         raise ValueError("epochs and batch-size must be positive")
+    if args.gradient_clip <= 0:
+        raise ValueError("gradient-clip must be positive")
     if args.smoke_test and args.device != "cpu":
         raise ValueError("Smoke test must use --device cpu")
     if args.device == "cpu" and os.environ.get("CUDA_VISIBLE_DEVICES") != "":
@@ -182,7 +190,12 @@ def main() -> None:
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=args.learning_rate, weight_decay=args.weight_decay
     )
-    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
+    amp_enabled = device.type == "cuda" and args.amp_dtype != "none"
+    amp_dtype = torch.bfloat16 if args.amp_dtype == "bfloat16" else torch.float16
+    scaler = torch.amp.GradScaler(
+        "cuda",
+        enabled=amp_enabled and args.amp_dtype == "float16",
+    )
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     history_path = args.output_dir / "history.csv"
@@ -206,12 +219,35 @@ def main() -> None:
                 break
             image = batch["image"].to(device)
             target = batch["mask"].to(device)
+            if not torch.isfinite(image).all():
+                raise FloatingPointError(
+                    f"Non-finite input at epoch={epoch + 1}, batch={batch_index}, "
+                    f"patients={list(batch['patient_id'])}"
+                )
             image, target = augment(image, target)
             optimizer.zero_grad(set_to_none=True)
-            with torch.amp.autocast("cuda", enabled=device.type == "cuda"):
+            with torch.amp.autocast(
+                "cuda",
+                enabled=amp_enabled,
+                dtype=amp_dtype,
+            ):
                 logits = model(image)
                 loss = loss_function(logits, target)
+            if not torch.isfinite(logits).all() or not torch.isfinite(loss):
+                raise FloatingPointError(
+                    f"Non-finite model output at epoch={epoch + 1}, "
+                    f"batch={batch_index}, patients={list(batch['patient_id'])}"
+                )
             scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            gradient_norm = torch.nn.utils.clip_grad_norm_(
+                model.parameters(), args.gradient_clip
+            )
+            if not torch.isfinite(gradient_norm):
+                raise FloatingPointError(
+                    f"Non-finite gradient at epoch={epoch + 1}, "
+                    f"batch={batch_index}, patients={list(batch['patient_id'])}"
+                )
             scaler.step(optimizer)
             scaler.update()
             running_loss += float(loss.detach())
@@ -261,6 +297,8 @@ def main() -> None:
         "batch_size": args.batch_size,
         "learning_rate": args.learning_rate,
         "weight_decay": args.weight_decay,
+        "amp_dtype": args.amp_dtype if amp_enabled else "none",
+        "gradient_clip": args.gradient_clip,
         "background_keep_fraction": args.background_keep_fraction,
         "best_validation_patient_dice": best_dice,
         "checkpoint": str(checkpoint_path),
