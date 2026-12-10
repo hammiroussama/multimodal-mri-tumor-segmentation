@@ -13,7 +13,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-MODALITIES = ("flair", "t1", "t1ce", "t2")
+MODALITIES = ("t1", "t1ce", "t2", "flair")
 
 
 def _stable_fraction(text: str, seed: int) -> float:
@@ -50,6 +50,7 @@ class BraTSSliceDataset(Dataset):
         background_keep_fraction: float = 0.25,
         seed: int = 42,
         cache_patients: int = 1,
+        max_patients: int | None = None,
     ) -> None:
         if partition not in {"train", "validation", "test"}:
             raise ValueError(f"Unknown partition: {partition}")
@@ -61,6 +62,10 @@ class BraTSSliceDataset(Dataset):
         audit = json.loads(Path(audit_path).read_text(encoding="utf-8"))
         split = json.loads(Path(split_path).read_text(encoding="utf-8"))
         patient_ids = list(split["splits"][partition])
+        if max_patients is not None:
+            if max_patients <= 0:
+                raise ValueError("max_patients must be positive")
+            patient_ids = patient_ids[:max_patients]
         records = {item["patient_id"]: item for item in audit["patients"]}
 
         missing = sorted(set(patient_ids) - records.keys())
